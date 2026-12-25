@@ -1,0 +1,64 @@
+name: release
+
+# v1.2.3 のようなタグを push すると、パッケージを作って GitHub のリリースに付けます。
+# PyPI にも出すときは、PyPI で「Trusted Publisher」を設定し、
+# リポジトリの変数 PYPI_PUBLISH を true にしてください。
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: tag and version must match
+        run: |
+          v=$(python -c "import sqlite_schema_diff as m; print(m.__version__)")
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "::error::タグ $GITHUB_REF_NAME と __version__ $v が違います"; exit 1; }
+      - run: python -m unittest discover -s tests
+      - run: python -m pip install build && python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  github-release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # CHANGELOG.md から、この版の節だけを取り出して説明にする
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '/^## /{p = index($0, "[" v "]") > 0; next} p' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* sqlite_schema_diff.py --title "$GITHUB_REF_NAME" --notes-file notes.md
+
+  pypi:
+    needs: build
+    if: vars.PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

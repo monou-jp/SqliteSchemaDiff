@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>sqlite-schema-diff | SQLite の構造を比べ、データを残したまま直すツール</title>
+<meta name="description" content="SQLite の新旧の構造を比べて違いを見せ、データを残したまま新しい構造に直すツール。本番に触る前に写しで試し、値が変わる行まで知らせます。Python 1ファイル、追加のライブラリ不要。">
+<link rel="canonical" href="https://monou-jp.github.io/SqliteSchemaDiff/">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://monou-jp.github.io/SqliteSchemaDiff/">
+<meta property="og:title" content="sqlite-schema-diff | SQLite の構造を比べ、データを残したまま直すツール">
+<meta property="og:description" content="SQLite の新旧の構造を比べて違いを見せ、データを残したまま新しい構造に直します。本番に触る前に写しで試し、値が変わる行まで知らせます。">
+<meta property="og:image" content="https://monou-jp.github.io/SqliteSchemaDiff/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{--ink:#1b2a36;--sub:#526371;--line:#d3dbe2;--soft:#f3f6f8;--key:#0b5c7a;--key2:#08465d;--ok:#1e7a46;--warn:#9a6700;--code:#16222c}
+*{box-sizing:border-box}
+html{scroll-padding-top:1rem;-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--ink);background:#fff;font:16px/1.8 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif}
+.w{max-width:72rem;margin:0 auto;padding:0 1.25rem}
+a{color:var(--key)}a:focus-visible,button:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+
+/* 見出し部分 */
+.top{background:linear-gradient(135deg,var(--key) 0%,var(--key2) 100%);color:#fff;padding:3rem 0 2.5rem}
+.top h1{margin:0;font:700 2.6rem/1.2 Consolas,Menlo,monospace;letter-spacing:-.01em}
+.top .t{font-size:1.25rem;font-weight:700;margin:.7rem 0 0}
+.top p{margin:.6rem 0 0;max-width:46em}
+.top .meta{font-size:.92rem;opacity:.9}
+.btns{margin-top:1.4rem;display:flex;flex-wrap:wrap;gap:.7rem}
+.btn{display:inline-block;padding:.55rem 1.1rem;border-radius:.4rem;background:#fff;color:var(--key);font-weight:700;text-decoration:none}
+.btn.ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.7)}
+.btn:hover{filter:brightness(.95)}
+.heroshot{margin-top:2rem;max-width:52rem}.heroshot img{display:block;width:100%;height:auto;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+
+/* 本文 */
+.lay{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:2.5rem}
+.toc{position:sticky;top:1rem;align-self:start;margin-top:3rem;display:flex;flex-direction:column;gap:.35rem;font-size:.95rem}
+.toc a{text-decoration:none}.toc a:hover{text-decoration:underline}
+h2{font-size:1.5rem;line-height:1.4;margin:3.2rem 0 1rem;padding-bottom:.4rem;border-bottom:2px solid var(--soft)}
+h3{font-size:1.12rem;margin:1.8rem 0 .6rem}
+li{margin:.3rem 0}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:.6rem .8rem;border:1px solid var(--line)}
+th{background:var(--soft)}
+.scroll{overflow-x:auto}
+.flow{width:100%;min-width:42rem;display:block}
+code{font-family:Consolas,Menlo,monospace}
+:not(pre)>code{background:var(--soft);padding:.1em .35em;border-radius:.25em;overflow-wrap:anywhere}
+.pre{position:relative;margin:.4rem 0 1rem}
+pre{margin:0;padding:.85rem 1rem;background:var(--code);color:#e8eef3;overflow:auto;border-radius:.45rem;font:.88rem/1.7 Consolas,Menlo,monospace}
+pre .c{color:#8fa3b2}
+.copy{position:absolute;top:.4rem;right:.4rem;padding:.15rem .6rem;font:inherit;font-size:.78rem;color:#cfe0ea;background:#2a3b48;border:1px solid #3d5262;border-radius:.3rem;cursor:pointer}
+.copy:hover{background:#34495a}
+
+/* カード */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1rem}
+.card{border:1px solid var(--line);border-radius:.6rem;padding:1rem 1.1rem;background:#fff}
+.card h3{margin:0 0 .35rem;font-size:1.02rem;color:var(--key)}
+.card p{margin:0;font-size:.95rem;color:var(--sub)}
+.card .i{font-size:1.4rem;line-height:1;margin-bottom:.5rem;display:block}
+
+/* 画面の例 */
+figure{margin:0 0 2.2rem}
+figcaption{font-weight:700;margin-bottom:.3rem}
+figure p{margin:0 0 .6rem;color:var(--sub)}
+.shot{overflow-x:auto}.shot img{display:block;max-width:100%;height:auto;border-radius:10px}
+
+/* インストールのタブ */
+.tabs{border:1px solid var(--line);border-radius:.6rem;overflow:hidden}
+.tabs [role=tablist]{display:flex;flex-wrap:wrap;background:var(--soft);border-bottom:1px solid var(--line)}
+.tabs [role=tab]{font:inherit;font-weight:700;padding:.6rem 1rem;border:0;background:transparent;color:var(--sub);cursor:pointer;border-bottom:3px solid transparent}
+.tabs [role=tab][aria-selected=true]{color:var(--key);border-bottom-color:var(--key);background:#fff}
+.tabs [role=tabpanel]{padding:.6rem 1.1rem .4rem}
+
+.note{border-left:4px solid var(--warn);background:#fff8e6;padding:.7rem 1rem;border-radius:0 .4rem .4rem 0;margin:1rem 0}
+.good{border-left-color:var(--ok);background:#eef8f1}
+dl{margin:0;border-top:1px solid var(--line)}
+dl div{display:grid;grid-template-columns:14rem 1fr;gap:1rem;padding:.65rem 0;border-bottom:1px solid var(--line)}
+dt{font-weight:700}dd{margin:0}
+details{border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1rem;margin:.6rem 0}
+summary{font-weight:700;cursor:pointer}
+details p{margin:.5rem 0 .2rem}
+footer{margin-top:4rem;padding-top:1.5rem;padding-bottom:2.5rem;border-top:1px solid var(--line);color:var(--sub)}
+
+@media(max-width:52rem){
+  .lay{display:block}
+  .toc{position:static;margin-top:1.5rem;flex-direction:row;flex-wrap:wrap;gap:.3rem 1rem}
+  dl div{grid-template-columns:1fr;gap:0}
+  .top h1{font-size:2rem}
+  .shot img{max-width:none;width:40rem}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="w">
+    <h1>sqlite-schema-diff</h1>
+    <p class="t">SQLite の新旧の構造を比べ、データを残したまま新しい構造に直すツール</p>
+    <p>システムを更新したら、「no such column」で動かない。納品先の DB だけ、列が足りない。sqlite-schema-diff は、今の DB と新しい構造を比べて違いを見せ、データを残したまま直します。本番に触る前に写しで試し、値が変わる行まで知らせます。</p>
+    <p class="meta">Python 3.6 以上 / 1ファイル / 追加のライブラリ不要 / Windows・macOS・Linux / BSD 3-Clause</p>
+    <div class="btns">
+      <a class="btn" href="#install">インストール</a>
+      <a class="btn ghost" href="#try">5分で試す</a>
+      <a class="btn ghost" href="https://github.com/monou-jp/SqliteSchemaDiff">GitHub</a>
+    </div>
+    <div class="heroshot"><img src="img/diff.png" width="1600" height="1188" alt="diff コマンドの画面。追加・削除・変更された表と列が色分けされ、改名かもしれない列には --rename の指定が案内されている"></div>
+  </div>
+</header>
+
+<div class="w lay">
+<nav class="toc" aria-label="目次">
+  <a href="#about">どんなツールか</a>
+  <a href="#use">こんなときに</a>
+  <a href="#solve">解決できること</a>
+  <a href="#feat">機能</a>
+  <a href="#install">インストール</a>
+  <a href="#try">まず試す</a>
+  <a href="#screen">画面の例</a>
+  <a href="#cmd">コマンド</a>
+  <a href="#prepare">構造の用意</a>
+  <a href="#ci">CI で使う</a>
+  <a href="#deploy">納品先の更新</a>
+  <a href="#safety">安全の仕組み</a>
+  <a href="#notes">注意点</a>
+  <a href="#faq">よくある質問</a>
+</nav>
+<main>
+
+<h2 id="about">どんなツールか</h2>
+<p>SQLite の DB の「入れ物の形」を扱うツールです。表や列などの構造を2つの DB で比べ、違いを表示します。さらに、今の DB に入っているデータを残したまま、新しい構造に直せます。</p>
+<p>SQLite は、列の型や必須（NOT NULL）を後から変える命令を持っていません。変えるには「新しい表を作り、データを移し、古い表を消して名前を付け替える」手順が必要で、索引・ビュー・トリガー・外部キー・AUTOINCREMENT の番号にも気を配らなければなりません。sqlite-schema-diff は、この手順を自動で組み立て、写しで試して確かめてから実行します。</p>
+<div class="scroll"><img class="flow" src="img/hero.svg" alt="今の DB と新しい構造を比べ、データを残したまま直す"></div>
+<p>データの中身を比べるツールは <a href="https://github.com/monou-jp/SqliteDataDiff">SqliteDataDiff</a> です。</p>
+
+<h2 id="use">こんなときに</h2>
+<ul>
+  <li>システムの更新で列や表が増えたが、納品先の DB をどう直すか、毎回手で SQL を書いている</li>
+  <li>開発用と本番の DB の構造が、いつの間にか違っている</li>
+  <li>SQLite で、列の型や必須（NOT NULL）を後から変えたい</li>
+  <li>構造の変更を、SQL のファイルとして Git に残したい</li>
+  <li>プルリクエストで、DB の構造がどう変わるかをレビューしたい</li>
+</ul>
+
+<h2 id="solve">解決できること</h2>
+<div class="scroll"><table>
+  <tr><th>困りごと</th><th>sqlite-schema-diff では</th></tr>
+  <tr><td>更新したら「no such column」で動かなくなった</td><td>足りない列や表を見つけて、データを残したまま足す</td></tr>
+  <tr><td>SQLite では、列の型や必須を後から変えられない</td><td>表を作り直してデータを移す手順を、自動で組み立てる</td></tr>
+  <tr><td>手で書いた更新用の SQL が、本番で失敗しないか不安</td><td>本番の写しで試し、件数と値の変化まで確かめてから更新する</td></tr>
+  <tr><td>更新に失敗して、途中の状態で止まった</td><td>途中で失敗したら全部を取り消し、控えも残す</td></tr>
+  <tr><td>構造の変更がレビューで見落とされる</td><td>CI で違いを表にして、ジョブの概要に出す</td></tr>
+</table></div>
+
+<h3>使い方の流れ</h3>
+<div class="scroll"><img class="flow" src="img/flow.svg" alt="1 比べる（diff で、今の DB と新しい構造の違いを見る） → 2 写しで試す（test で更新し、件数と値の変化を確かめる） → 3 更新する（apply。控えを取り、失敗したら元のまま）"></div>
+
+<h2 id="feat">機能</h2>
+<div class="cards">
+  <div class="card"><span class="i" aria-hidden="true">🔍</span><h3>違いの表示</h3><p>表・列・型・必須・既定値・制約・外部キー・索引・ビュー・トリガーを比較。書き方や並び順だけの違いは分けて数えます。</p></div>
+  <div class="card"><span class="i" aria-hidden="true">📄</span><h3>.sql との比較</h3><p>新しい構造は、DB でも CREATE TABLE を書いた .sql でも構いません。dump で DB から .sql を作れます。</p></div>
+  <div class="card"><span class="i" aria-hidden="true">🛠</span><h3>更新の手順を自動で</h3><p>列を足すだけで済むなら足し、済まなければ表を作り直してデータを移します。SQL として書き出すこともできます。</p></div>
+  <div class="card"><span class="i" aria-hidden="true">🧪</span><h3>写しでの確認</h3><p>件数・外部キー・DB の検査に加え、「00001」が「1」になるような値の変化も見つけます。</p></div>
+  <div class="card"><span class="i" aria-hidden="true">🏷</span><h3>改名の候補</h3><p>消えた列と増えた列の形が同じなら「改名かもしれません」と知らせ、勝手には決めません。</p></div>
+  <div class="card"><span class="i" aria-hidden="true">🛡</span><h3>消さない・戻せる</h3><p>新しい構造にない表や列は残します。更新の前に控えを取り、途中で失敗したら全部を取り消します。</p></div>
+  <div class="card"><span class="i" aria-hidden="true">🔢</span><h3>番号の引き継ぎ</h3><p>AUTOINCREMENT の番号を引き継ぎ、消した行の番号を使い回しません。</p></div>
+  <div class="card"><span class="i" aria-hidden="true">⚙</span><h3>CI と自動化</h3><p>GitHub Action、Markdown と JSON の出力、わかりやすい終了コードで、CI や納品の手順に組み込めます。</p></div>
+</div>
+
+<h2 id="install">インストール</h2>
+<p>必要なのは <strong>Python 3.6 以上</strong> だけです。追加のライブラリはいりません。</p>
+<div class="tabs" data-tabs>
+  <div role="tablist" aria-label="インストールの方法">
+    <button role="tab" id="t1" aria-controls="p1" aria-selected="true">1ファイル（macOS・Linux）</button>
+    <button role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1">1ファイル（Windows）</button>
+    <button role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1">pip で入れる</button>
+  </div>
+  <div role="tabpanel" id="p1" aria-labelledby="t1">
+    <p>使いたい場所に1ファイルを置くだけです。レンタルサーバなど、pip を使えない場所でも動きます。</p>
+    <div class="pre"><pre><code>curl -O https://raw.githubusercontent.com/monou-jp/SqliteSchemaDiff/main/sqlite_schema_diff.py
+python3 sqlite_schema_diff.py --version</code></pre></div>
+  </div>
+  <div role="tabpanel" id="p2" aria-labelledby="t2" hidden>
+    <p>PowerShell で実行します。Python は <a href="https://www.python.org/downloads/windows/">python.org</a> か Microsoft Store から入れてください。</p>
+    <div class="pre"><pre><code>Invoke-WebRequest https://raw.githubusercontent.com/monou-jp/SqliteSchemaDiff/main/sqlite_schema_diff.py -OutFile sqlite_schema_diff.py
+python sqlite_schema_diff.py --version</code></pre></div>
+  </div>
+  <div role="tabpanel" id="p3" aria-labelledby="t3" hidden>
+    <p>コマンドとして入れると、どこからでも <code>sqlite-schema-diff</code> で呼び出せます（Python 3.7 以上）。</p>
+    <div class="pre"><pre><code>python3 -m pip install git+https://github.com/monou-jp/SqliteSchemaDiff
+sqlite-schema-diff --version</code></pre></div>
+    <p><a href="https://pipx.pypa.io/">pipx</a> を使うと、ほかの環境を汚さずに入れられます。</p>
+    <div class="pre"><pre><code>pipx install git+https://github.com/monou-jp/SqliteSchemaDiff</code></pre></div>
+  </div>
+</div>
+<p>このページの例は <code>python3 sqlite_schema_diff.py</code> と書いています。pip で入れた場合は <code>sqlite-schema-diff</code> に、Windows では <code>python3</code> を <code>python</code> に読み替えてください。</p>
+
+<h2 id="try">まず試す</h2>
+<p>GitHub から一式を取り、見本の DB で試せます。見本の人名などは架空のものです。試し終わったら <code>sample</code> フォルダを消せば元どおりです。</p>
+<div class="pre"><pre><code><span class="c"># 取ってくる</span>
+git clone https://github.com/monou-jp/SqliteSchemaDiff
+cd SqliteSchemaDiff
+
+<span class="c"># 1. 見本を作る（sample/app.db、sample/schema.sql、sample/schema_risky.sql）</span>
+python3 examples/make_sample.py
+
+<span class="c"># 2. 違いを見る（何も変更しない）</span>
+python3 sqlite_schema_diff.py diff sample/app.db sample/schema.sql
+
+<span class="c"># 3. 写しで試す。「氏名」から「名前」への改名を指定する</span>
+python3 sqlite_schema_diff.py test sample/app.db sample/schema.sql --rename 患者.氏名=名前
+
+<span class="c"># 4. 値が変わってしまう構造だと、どう知らせるか見る</span>
+python3 sqlite_schema_diff.py test sample/app.db sample/schema_risky.sql --rename 患者.氏名=名前 --show-values
+
+<span class="c"># 5. 更新する（控えを取ってから）</span>
+python3 sqlite_schema_diff.py apply sample/app.db sample/schema.sql --rename 患者.氏名=名前</code></pre></div>
+
+<h2 id="screen">画面の例</h2>
+<figure>
+  <figcaption>写しで試してから、更新する</figcaption>
+  <p>更新の内容と、写しで試した結果を見せてから、確認を取って更新します。控えの場所も表示します。</p>
+  <div class="shot"><img src="img/apply.png" width="1600" height="1040" loading="lazy" alt="apply の画面。患者は表を作り直してデータを移す、予約は列の追加だけ、休診日は追加。作業用の表は残す。写しで試した結果は患者 240 件、予約 860 件で OK。yes と入力すると更新し、控えのファイル名を表示する"></div>
+</figure>
+<figure>
+  <figcaption>値が変わってしまう変更を見つける</figcaption>
+  <p>診察券番号を数値の列に変えると、「00001」が「1」になります。件数が同じでも、こうした変化を見逃しません。</p>
+  <div class="shot"><img src="img/test.png" width="1600" height="892" loading="lazy" alt="test の画面。患者 240 件に注意。電話の空の 6 件に値を入れる。診察券番号は 240 件の値が変わる（例: 00001 → 1）"></div>
+</figure>
+<figure>
+  <figcaption>更新用の SQL</figcaption>
+  <p>何をするかがコメントでわかる SQL を作ります。レビューしてから sqlite3 コマンドで実行できます。</p>
+  <div class="shot"><img src="img/sql.png" width="1600" height="2030" loading="lazy" alt="sql の画面。索引を外し、表を作り直してデータを移し、AUTOINCREMENT の番号を引き継ぎ、名前を付け替える SQL"></div>
+</figure>
+
+<h2 id="cmd">コマンド</h2>
+<div class="scroll"><table>
+  <tr><th>コマンド</th><th>内容</th><th>DB を変えるか</th></tr>
+  <tr><td><code>diff 今 新しい</code></td><td>違いを見る</td><td>変えない</td></tr>
+  <tr><td><code>sql 今 新しい -o migrate.sql</code></td><td>更新用の SQL を作る</td><td>変えない</td></tr>
+  <tr><td><code>test 今 新しい</code></td><td>写しで更新を試し、件数と値の変化を調べる</td><td>変えない</td></tr>
+  <tr><td><code>apply 今 新しい</code></td><td>控えを取って、DB を更新する</td><td><strong>変える</strong></td></tr>
+  <tr><td><code>dump DB -o schema.sql</code></td><td>構造だけを SQL に書き出す</td><td>変えない</td></tr>
+</table></div>
+<p>「新しい」には、DB と <code>.sql</code> のどちらも使えます。<code>diff</code> と <code>sql</code> では、「今」にも <code>.sql</code> を使えます。</p>
+
+<h3>よく使う指定</h3>
+<dl>
+  <div><dt><code>--rename 表.前=新</code></dt><dd>列の改名を指定する（表は <code>--rename-table 前=新</code>）。何度でも指定できます</dd></div>
+  <div><dt><code>--fill 表.列=値</code></dt><dd>空（NULL）の行や、新しい必須の列に入れる値を決める。SQL の式なら <code>--fill-sql</code></dd></div>
+  <div><dt><code>--drop</code></dt><dd>新しい構造にない表や列を消す（付けなければ残す）</dd></div>
+  <div><dt><code>--exact</code></dt><dd>書き方や列の並び順だけの違いも対象にする</dd></div>
+  <div><dt><code>--format markdown</code></dt><dd>diff の結果を Markdown の表で出す（<code>json</code> も可）</dd></div>
+  <div><dt><code>--show-values</code></dt><dd>変わる値の例を表示する（個人情報が出ることがあります）</dd></div>
+  <div><dt><code>--yes</code></dt><dd>apply で確認を待たずに進める</dd></div>
+  <div><dt><code>--backup-dir DIR</code></dt><dd>apply の控えを置くフォルダ（既定: DB と同じ場所）</dd></div>
+</dl>
+<p>すべての指定は <a href="https://github.com/monou-jp/SqliteSchemaDiff#指定オプション">README の一覧</a> か、<code>python3 sqlite_schema_diff.py コマンド --help</code> で確認できます。</p>
+
+<h3>終了コード</h3>
+<p>0 = 違いがない、または成功 / 1 = 違いがある、または判断が必要で更新していない / 2 = 指定の間違いや失敗</p>
+
+<h2 id="prepare">新しい構造の用意のしかた</h2>
+<p>開発用の DB から、構造だけを書き出せます。データは入りません。このファイルを Git に入れておくと、構造の変更を後から追えます。</p>
+<div class="pre"><pre><code>python3 sqlite_schema_diff.py dump dev.db -o schema.sql</code></pre></div>
+<p>ORM を使っている場合は、空の DB に表を作り、それを新しい構造として渡します。Peewee の例です。</p>
+<div class="pre"><pre><code>from peewee import SqliteDatabase
+from models import MODELS          # 自分のモデルの一覧
+
+db = SqliteDatabase('new.db')
+db.bind(MODELS)
+db.create_tables(MODELS)</code></pre></div>
+<div class="pre"><pre><code>python3 sqlite_schema_diff.py diff app.db new.db</code></pre></div>
+
+<h2 id="ci">CI で構造のずれを見つける（GitHub Action）</h2>
+<p>リポジトリの <code>schema.sql</code> と、マイグレーションで作った DB の構造がずれていないかを、プルリクエストごとに確かめられます。違いはジョブの概要に表で出ます。</p>
+<div class="pre"><pre><code><span class="c"># .github/workflows/schema.yml</span>
+name: schema
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/build_db.py build/app.db   <span class="c"># 自分の手順で DB を作る</span>
+      - uses: monou-jp/SqliteSchemaDiff@v1.1.0
+        with:
+          old: build/app.db
+          new: schema.sql
+          <span class="c"># args: --exact            diff に足す指定</span>
+          <span class="c"># fail-on-diff: "false"    違いがあっても失敗にしない</span></code></pre></div>
+<div class="shot"><img src="img/summary.png" width="1600" height="1342" loading="lazy" alt="ジョブの概要の表示例。変更・対象・内容の表に、列の追加や必須への変更、表の追加と削除、索引の変更が並び、改名かもしれない列の警告が出ている"></div>
+<p>出力の <code>changed</code>（<code>true</code> / <code>false</code>）と <code>report</code>（Markdown のファイル）は、あとのステップで使えます。GitHub Actions 以外でも、<code>diff --format markdown</code> の結果をそのまま PR のコメントなどに貼れます。</p>
+
+<h2 id="deploy">納品先の更新に組み込む</h2>
+<p><code>--yes</code> を付けると、確認を待たずに進みます。値の変わる行や、改名かもしれない違いがあれば、更新せずに終了コード 0 以外で止まります。更新ツールの <a href="https://monou-jp.github.io/safeup/">safeup</a> を使っている場合は、<code>safeup.json</code> に書けます。</p>
+<div class="pre"><pre><code>{
+  "databases": ["data/app.db"],
+  "migrate": ["python", "sqlite_schema_diff.py", "apply", "data/app.db", "schema.sql", "--yes"]
+}</code></pre></div>
+
+<h2 id="safety">安全のための仕組み</h2>
+<ul>
+  <li><strong>消さない</strong>: 新しい構造にない表や列は残します。消すのは <code>--drop</code> を付けたときだけです。</li>
+  <li><strong>写しで試す</strong>: <code>test</code> と <code>apply</code> は、まず DB の写しで更新し、件数・外部キー・DB の検査・値の変化を確かめます。</li>
+  <li><strong>控えと取り消し</strong>: <code>apply</code> は更新の前に控えを取り、1つのトランザクションで更新します。途中で失敗したら全部を取り消します。</li>
+  <li><strong>ほかの書き込みを待たせる</strong>: 更新の間は書き込みのロックを持ち、確認したあとに構造が変わっていたら止まります。</li>
+  <li><strong>改名を勝手に決めない</strong>: 改名かもしれない違いがあると、<code>apply</code> は止まって指定を求めます。</li>
+  <li><strong>値を表示しない</strong>: 変わる値の例は、<code>--show-values</code> を付けたときだけ出します。</li>
+  <li><strong>.sql を安全に読む</strong>: <code>.sql</code> はメモリー上で読み、ほかのファイルに触る命令を拒否します。終わらない SQL は 60 秒で止めます。</li>
+</ul>
+<p class="note">apply は、新しい構造に書かれたトリガーなどを DB に入れます。信頼できる構造だけを使ってください。くわしくは <a href="https://github.com/monou-jp/SqliteSchemaDiff/blob/main/SECURITY.md">SECURITY.md</a> をご覧ください。</p>
+
+<h2 id="notes">注意点</h2>
+<ul>
+  <li><strong>apply の間は、システムを止めてください。</strong> 更新中の書き込みは待たされます。更新の後に古いプログラムが動くと、エラーになることがあります。</li>
+  <li>控えは、DB と同じ場所に <code>app.日時.bak.db</code> の名前で作ります。公開フォルダの中にある場合は、<code>--backup-dir</code> で外に置いてください。自動では消しません。</li>
+  <li>必須（NOT NULL）で既定値のある列に変えると、空の行には既定値を入れます。既定値がなければ <code>--fill</code> で決めてください。</li>
+  <li>列の名前が変わったために戻せないトリガー・ビュー・索引は、注意を出したうえで外します（元の定義は控えに残ります）。</li>
+  <li><code>sql</code> で作った SQL は、先頭の <code>.bail on</code> を消さずに <code>sqlite3</code> コマンドで実行してください。Python から実行するときは <code>--no-bail</code> で作り、例外が出たら取り消してください。</li>
+  <li>全文検索（FTS）などの仮想表は、比較だけです。変更があれば止まるので、手作業で作り直してください。</li>
+  <li>独自の関数や照合順序を使う DB、暗号化した DB（SQLCipher など）には対応していません。</li>
+  <li>Python 3.6 では、WAL を使う DB の更新はできません（安全に写しを作れないため）。3.7 以上を使ってください。</li>
+</ul>
+
+<h2 id="faq">よくある質問</h2>
+<details><summary>更新に失敗したら、DB はどうなりますか？</summary><p>1つのトランザクションで更新しているので、途中で失敗するとすべて取り消され、元のままです。そもそも本番の前に写しで試すので、失敗する更新はそこで止まります。念のため、控えも残ります。</p></details>
+<details><summary>元に戻したいときは？</summary><p>システムを止めて、<code>app.日時.bak.db</code> の控えを元の名前（<code>app.db</code>）で置き直してください。</p></details>
+<details><summary>列の名前を変えたのに、データが移りません。</summary><p>名前だけでは、改名か「削除と追加」かを区別できないため、自動では決めません。<code>--rename 表.前の列=新しい列</code> で改名を指定してください。形が同じ列があれば、diff が候補を示します。</p></details>
+<details><summary>ALTER TABLE を手で書くのと、何が違いますか？</summary><p>SQLite の ALTER TABLE でできるのは、列の追加や名前の変更などに限られます。型・必須・既定値・制約の変更には表の作り直しが必要で、索引・ビュー・トリガー・外部キー・番号も扱わなければなりません。このツールはその手順を組み立て、写しで結果を確かめます。</p></details>
+<details><summary>本番の DB を使っているシステムを止めずに使えますか？</summary><p><code>diff</code>・<code>sql</code>・<code>test</code> は読み取りだけなので、動いたままで使えます。<code>apply</code> の間は、システムを止めてください。</p></details>
+<details><summary>Django や Alembic などのマイグレーションの代わりになりますか？</summary><p>代わりではなく、補うものです。マイグレーションの仕組みがない小さなシステムの更新や、マイグレーションの結果が想定どおりの構造になっているかの確認（CI）に向いています。</p></details>
+
+</main>
+</div>
+<footer class="w">
+  <p>SQLite は Hipp, Wyrick &amp; Company, Inc. の登録商標です。このツールは、SQLite の公式プロジェクトとは関係ありません。</p>
+  <p>BSD 3-Clause License / <a href="https://github.com/monou-jp/SqliteSchemaDiff">GitHub</a> / 制作: <a href="https://monou.jp">門王</a></p>
+</footer>
+<script>
+// コードのコピー
+document.querySelectorAll('.pre').forEach(function (box) {
+  var b = document.createElement('button');
+  b.className = 'copy'; b.type = 'button'; b.textContent = 'コピー';
+  b.addEventListener('click', function () {
+    var text = box.querySelector('code').innerText;
+    var done = function () { b.textContent = 'コピーしました'; setTimeout(function () { b.textContent = 'コピー'; }, 1500); };
+    if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, function () {}); }
+  });
+  box.appendChild(b);
+});
+// インストールのタブ
+document.querySelectorAll('[data-tabs]').forEach(function (root) {
+  var tabs = [].slice.call(root.querySelectorAll('[role=tab]'));
+  function pick(t) {
+    tabs.forEach(function (x) {
+      var on = x === t;
+      x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1;
+      document.getElementById(x.getAttribute('aria-controls')).hidden = !on;
+    });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { pick(t); });
+    t.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { var n = tabs[(i + d + tabs.length) % tabs.length]; pick(n); n.focus(); }
+    });
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # ワークフローで使う GitHub Actions を新しく保つ
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

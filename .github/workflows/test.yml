@@ -1,0 +1,78 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.12", "3.14"]
+        include:
+          # 古い Python は新しい Ubuntu にないため、22.04 で確かめる
+          - os: ubuntu-22.04
+            python: "3.7"
+          - os: ubuntu-22.04
+            python: "3.8"
+          - os: windows-latest
+            python: "3.8"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: unit tests
+        run: python -W error::ResourceWarning -m unittest discover -s tests -v
+      - name: install as a command
+        run: |
+          python -m pip install .
+          sqlite-schema-diff --version
+          sqlite-schema-diff --help
+
+  # 古いレンタルサーバにある Python 3.6 は、コンテナで確かめる
+  python36:
+    runs-on: ubuntu-latest
+    container: python:3.6-slim
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest discover -s tests -v
+
+  # このリポジトリの action.yml が動くか確かめる
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 examples/make_sample.py
+      - name: same structure
+        id: same
+        uses: ./
+        with:
+          old: sample/schema.sql
+          new: sample/schema.sql
+      - name: different structure (not failing)
+        id: diff
+        uses: ./
+        with:
+          old: sample/app.db
+          new: sample/schema.sql
+          args: --rename 患者.氏名=名前
+          fail-on-diff: "false"
+      - name: check outputs
+        env:
+          SAME: ${{ steps.same.outputs.changed }}
+          DIFF: ${{ steps.diff.outputs.changed }}
+          REPORT: ${{ steps.diff.outputs.report }}
+        run: |
+          test "$SAME" = false
+          test "$DIFF" = true
+          grep -q "患者.メール" "$REPORT"
+          ! grep -q "改名かもしれません" "$REPORT"

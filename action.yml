@@ -1,0 +1,63 @@
+name: sqlite-schema-diff
+description: SQLite の2つの構造（DB か .sql）を比べ、違いをジョブの概要に表として出します。違いがあればジョブを失敗にできます。
+author: monou-jp
+branding:
+  icon: database
+  color: blue
+
+inputs:
+  old:
+    description: 比べる元（今の DB か .sql）。リポジトリの中の場所
+    required: true
+  new:
+    description: 目標にする構造（DB か .sql）
+    required: true
+  args:
+    description: diff に足す指定（例 "--rename 患者.氏名=名前 --exact"）。空白で区切ります
+    required: false
+    default: ""
+  fail-on-diff:
+    description: 違いがあるとき、このステップを失敗にするか（true / false）
+    required: false
+    default: "true"
+
+outputs:
+  changed:
+    description: 違いがあれば "true"、なければ "false"
+    value: ${{ steps.diff.outputs.changed }}
+  report:
+    description: Markdown の結果を書いたファイルの場所
+    value: ${{ steps.diff.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - id: diff
+      shell: bash
+      env:
+        OLD: ${{ inputs.old }}
+        NEW: ${{ inputs.new }}
+        ARGS: ${{ inputs.args }}
+        FAIL_ON_DIFF: ${{ inputs.fail-on-diff }}
+      run: |
+        # 入力は環境変数で受け取り、シェルのコードとしては展開しない
+        PY=
+        for p in python3 python; do
+          if "$p" -c 'import sys; sys.exit(sys.version_info < (3, 6))' >/dev/null 2>&1; then PY=$p; break; fi
+        done
+        if [ -z "$PY" ]; then echo "::error::Python 3.6 以上が見つかりません。actions/setup-python を先に実行してください"; exit 2; fi
+        report="$RUNNER_TEMP/sqlite-schema-diff.md"
+        read -r -a extra <<< "$ARGS"
+        set +e
+        "$PY" "$GITHUB_ACTION_PATH/sqlite_schema_diff.py" diff "$OLD" "$NEW" --format markdown "${extra[@]}" > "$report"
+        code=$?
+        set -e
+        cat "$report"
+        cat "$report" >> "$GITHUB_STEP_SUMMARY"
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+        case "$code" in
+          0) echo "changed=false" >> "$GITHUB_OUTPUT" ;;
+          1) echo "changed=true" >> "$GITHUB_OUTPUT"
+             if [ "$FAIL_ON_DIFF" = "true" ]; then echo "::error::構造に違いがあります（ジョブの概要を見てください）"; exit 1; fi ;;
+          *) echo "::error::sqlite-schema-diff が失敗しました（終了コード $code）"; exit "$code" ;;
+        esac

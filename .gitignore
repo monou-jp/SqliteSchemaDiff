@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+venv/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# エディタ・OS
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# DB（データを公開しない）
+*.db
+*.db-*
+*.db.gz
+*.sqlite
+*.sqlite3
+sample/
+
+# テスト・ビルドの結果
+.coverage
+htmlcov/
+.tox/
+*.whl

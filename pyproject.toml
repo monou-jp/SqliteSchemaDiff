@@ -1,0 +1,44 @@
+# pip でのインストールには Python 3.7 以上が必要です（setuptools 61 以上のため）。
+# Python 3.6 では、sqlite_schema_diff.py の1ファイルをそのまま使ってください。
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sqlite-schema-diff"
+dynamic = ["version"]
+description = "SQLite の新旧の構造を比べ、データを残したまま新しい構造に直すツール"
+readme = "README.md"
+requires-python = ">=3.6"
+license = { text = "BSD-3-Clause" }
+authors = [{ name = "門王" }]
+keywords = ["sqlite", "schema", "diff", "migration", "cli"]
+dependencies = []
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Natural Language :: Japanese",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: SQL",
+    "Topic :: Database",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://monou-jp.github.io/SqliteSchemaDiff/"
+Repository = "https://github.com/monou-jp/SqliteSchemaDiff"
+Issues = "https://github.com/monou-jp/SqliteSchemaDiff/issues"
+Changelog = "https://github.com/monou-jp/SqliteSchemaDiff/blob/main/CHANGELOG.md"
+
+[project.scripts]
+sqlite-schema-diff = "sqlite_schema_diff:main"
+
+[tool.setuptools]
+py-modules = ["sqlite_schema_diff"]
+
+[tool.setuptools.dynamic]
+version = { attr = "sqlite_schema_diff.__version__" }
