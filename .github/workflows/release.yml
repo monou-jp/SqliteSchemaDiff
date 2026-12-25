@@ -24,7 +24,7 @@ jobs:
           test "v$v" = "$GITHUB_REF_NAME" || { echo "::error::タグ $GITHUB_REF_NAME と __version__ $v が違います"; exit 1; }
       - run: python -m unittest discover -s tests
       - run: python -m pip install build && python -m build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
